@@ -329,55 +329,115 @@ A practical MVP schema may include:
 The implementation may simplify this schema if needed, but analysis runs
 and their customer assignments should remain traceable.
 
-## 11. Two-Day Development Plan
+## 11. Getting Started
 
-### Day 1 --- Data and Machine Learning
+**Requirements:** Python 3.10+ and a modern browser.
 
-1.  Download and inspect the UCI dataset.
-2.  Implement data cleaning and validation.
-3.  Generate customer-level RFM features.
-4.  Implement K-Means, Agglomerative Clustering, and GMM.
-5.  Calculate evaluation metrics.
-6.  Generate PCA coordinates and cluster profiles.
-7.  Verify results and save model outputs.
+```bash
+git clone https://github.com/AliMaqsood-Code/SegmentIQ.git
+cd SegmentIQ
+python -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 
-**Day 1 deliverable:** A working, independently tested ML pipeline with
-reproducible model comparisons.
+# Unpack the dataset (the original UCI zip is committed in data/)
+cd data && unzip -o online_retail.zip && cd ..
 
-### Day 2 --- API and Dashboard
+# Run the ML pipeline once (about 15 seconds); it creates data/segmentiq.db
+python run_pipeline.py
 
-1.  Build FastAPI endpoints.
-2.  Set up SQLite analysis history.
-3.  Build the overview dashboard.
-4.  Build the model laboratory.
-5.  Build the segment visualization and customer explorer.
-6.  Connect frontend charts to API responses.
-7.  Add CSV export.
-8.  Test the full workflow and prepare documentation.
+# Start the dashboard
+uvicorn app.main:app --reload --port 8000
+```
 
-**Day 2 deliverable:** A working end-to-end application with a polished
-dashboard.
+Open http://localhost:8000. Interactive API documentation is at `/docs`.
 
-## 12. MVP Scope and Exclusions
+> Re-running `python run_pipeline.py` rebuilds the database from scratch,
+> which removes any custom experiments created in the Model Laboratory.
 
-The two-day MVP prioritizes a complete and reliable segmentation
-workflow.
+## 12. How It Works
 
-The following are intentionally excluded from the initial version:
+1. `run_pipeline.py` cleans the transactions, builds RFM features, trains
+   K-Means, Agglomerative Clustering and GMM for K = 2 to 8 (21 runs),
+   evaluates each, selects a recommended model, and saves everything to
+   SQLite plus the selected model to `models/`.
+2. The FastAPI backend only reads those saved results (plus the Model
+   Laboratory, which can fit one extra experiment on demand).
+3. The dashboard is plain HTML, Bootstrap 5 and Chart.js, talking to the
+   API through a single `api.js` module.
 
--   User authentication and role-based access control
--   Real-time transaction processing
--   Automated marketing campaigns
--   Deep learning
--   Product recommendation engine
--   Market basket analysis
--   Customer lifetime value prediction
--   Complex multi-dataset support
+### 13. Methodology decisions
 
-Custom CSV upload is a stretch feature. The application should first
-work reliably with the supplied UCI dataset.
+- **Cleaning:** rows without a customer ID, cancellation invoices (`C…`),
+  non-positive quantities and non-positive prices are removed.
+  541,909 raw rows become 397,884 clean rows covering **4,338 customers**.
+- **Features:** Recency, Frequency and Monetary values are log-transformed
+  (`log1p`) to reduce skew, then standardised. Original values are kept
+  for interpretation. Average order value and average quantity are
+  reported but not used for clustering.
+- **Snapshot date:** one day after the last invoice (2011-12-10).
+- **Model selection:** no single metric decides. Only runs with K from 4
+  to 6 and no cluster under 5% of customers are considered. They are
+  ranked on Silhouette, Davies-Bouldin and Calinski-Harabasz, and the
+  lowest combined rank wins. K=2 has the highest Silhouette, but two
+  segments are too coarse to act on.
+- **Segment names** are assigned from each cluster's actual average RFM
+  scores. They are interpretations of the profiles, not ground-truth labels.
+- **PCA** is used for the 2-D chart only. The first two components capture
+  93.85% of the variance.
 
-## 13. Expected Deliverables
+## 14. Results
+
+Recommended model: **K-Means, K = 4** (fixed random state 42).
+
+| Algorithm (K=4) | Silhouette ↑ | Davies-Bouldin ↓ | Calinski-Harabasz ↑ |
+|---|---|---|---|
+| **K-Means** | **0.3355** | **1.0157** | **3346.07** |
+| Agglomerative | 0.2746 | 1.1851 | 2846.76 |
+| GMM | 0.1725 | 1.7301 | 2149.90 |
+
+| Segment | Customers | Avg recency (days) | Avg orders | Avg spend | Revenue share |
+|---|---|---|---|---|---|
+| Champions | 720 (16.6%) | 12.5 | 13.7 | £8,037 | 64.9% |
+| Loyal Customers | 1,162 (26.8%) | 69.1 | 4.1 | £1,813 | 23.6% |
+| Potential Loyalists | 877 (20.2%) | 20.6 | 2.1 | £527 | 5.2% |
+| Hibernating | 1,579 (36.4%) | 187.7 | 1.3 | £352 | 6.2% |
+
+**Observations**
+
+- About 17% of customers generate roughly 65% of revenue.
+- GMM degenerates for K ≥ 6 on this data: BIC/AIC turn negative and tiny
+  clusters appear, because many customers share identical log-values
+  (for example, everyone with exactly one order). AIC/BIC were therefore
+  not used for model selection.
+- Cancellations are excluded rather than netted against the original
+  purchases, so spend is gross of returns.
+
+## 15. API Overview
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/dashboard/overview` | KPIs and segment distribution |
+| `GET /api/dataset/info` | Cleaning report and pipeline settings |
+| `GET /api/clustering/runs` | All experiments with metrics |
+| `POST /api/clustering/run` | Fit and save a new experiment |
+| `POST /api/clustering/runs/{id}/select` | Set the active model |
+| `DELETE /api/clustering/runs/{id}` | Delete a custom experiment |
+| `GET /api/clustering/segments` | Segment profiles |
+| `GET /api/clustering/pca` | PCA coordinates per customer |
+| `GET /api/customers` | Search, filter, sort, paginate |
+| `GET /api/customers/export.csv` | Export filtered customers |
+
+## 16. Limitations
+
+- Segments describe one year of UK-based wholesale-style retail data and
+  should not be generalised to other businesses.
+- Monetary values are skewed by a few very large customers; the segment
+  table shows median spend alongside the average for this reason.
+- There is no authentication; this is an analytical demo, not a
+  production system.
+
+## 17. Expected Deliverables
 
 -   FastAPI-based web application
 -   Dataset preprocessing pipeline
@@ -392,7 +452,7 @@ work reliably with the supplied UCI dataset.
 -   SQLite analysis history
 -   Documentation with setup instructions, methodology, and screenshots
 
-## 14. Important Methodological Notes
+## 18. Important Methodological Notes
 
 -   Do not display fabricated model metrics or sample results as real
     outputs.
@@ -407,7 +467,7 @@ work reliably with the supplied UCI dataset.
 -   Treat segment names as business interpretations of cluster profiles,
     not as ground-truth labels.
 
-## 15. Dataset Attribution
+## 19. Dataset Attribution
 
 Chen, D. (2015). **Online Retail** \[Dataset\]. UCI Machine Learning
 Repository.

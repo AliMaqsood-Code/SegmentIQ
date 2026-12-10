@@ -1,7 +1,7 @@
 import csv
 import io
 import sqlite3
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -22,6 +22,18 @@ SELECT c.customer_id, sp.segment_name, cs.cluster_id,
        c.recency, c.frequency, c.monetary, c.average_order_value
 """
 
+# Whitelist: user input never reaches the SQL text, only these constants do.
+SORT_COLUMNS = {
+    "customer_id": "c.customer_id",
+    "recency": "c.recency",
+    "frequency": "c.frequency",
+    "monetary": "c.monetary",
+    "average_order_value": "c.average_order_value",
+}
+SortKey = Literal["customer_id", "recency", "frequency", "monetary", "average_order_value"]
+SortOrder = Literal["asc", "desc"]
+SEARCH_PATTERN = r"^\d{1,6}$"
+
 
 def build_filters(run_id: int, segment: Optional[str], search: Optional[str]):
     sql, params = FROM_CLAUSE, [run_id]
@@ -34,7 +46,9 @@ def build_filters(run_id: int, segment: Optional[str], search: Optional[str]):
     return sql, params
 
 
-SEARCH_PATTERN = r"^\d{1,6}$"
+def order_clause(sort: str, order: str) -> str:
+    # customer_id as a tie-breaker keeps pagination stable
+    return f" ORDER BY {SORT_COLUMNS[sort]} {order.upper()}, c.customer_id ASC"
 
 
 @router.get("")
@@ -42,6 +56,8 @@ def list_customers(
     run_id: Optional[int] = None,
     segment: Optional[str] = None,
     search: Optional[str] = Query(None, pattern=SEARCH_PATTERN),
+    sort: SortKey = "monetary",
+    order: SortOrder = "desc",
     limit: int = Query(25, ge=1, le=200),
     offset: int = Query(0, ge=0),
     conn: sqlite3.Connection = Depends(get_db),
@@ -51,7 +67,7 @@ def list_customers(
 
     total = conn.execute("SELECT COUNT(*) " + sql, params).fetchone()[0]
     rows = conn.execute(
-        SELECT_COLUMNS + sql + " ORDER BY c.monetary DESC LIMIT ? OFFSET ?",
+        SELECT_COLUMNS + sql + order_clause(sort, order) + " LIMIT ? OFFSET ?",
         params + [limit, offset],
     ).fetchall()
     return {
@@ -68,13 +84,15 @@ def export_csv(
     run_id: Optional[int] = None,
     segment: Optional[str] = None,
     search: Optional[str] = Query(None, pattern=SEARCH_PATTERN),
+    sort: SortKey = "monetary",
+    order: SortOrder = "desc",
     conn: sqlite3.Connection = Depends(get_db),
 ):
     """Download the currently filtered customers as CSV."""
     run_id = resolve_run_id(conn, run_id)
     sql, params = build_filters(run_id, segment, search)
     rows = conn.execute(
-        SELECT_COLUMNS + sql + " ORDER BY c.monetary DESC", params
+        SELECT_COLUMNS + sql + order_clause(sort, order), params
     ).fetchall()
 
     buffer = io.StringIO()

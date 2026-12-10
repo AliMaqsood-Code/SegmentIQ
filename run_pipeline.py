@@ -10,7 +10,8 @@ import joblib
 from app.database import db
 from app.services.evaluation import results_to_dataframe
 from app.services.feature_engineering import MODEL_FEATURES, build_rfm, transform_and_scale
-from app.services.model_training import RANDOM_STATE, run_all_experiments
+# from app.services.model_training import RANDOM_STATE, run_all_experiments
+from app.services.model_training import RANDOM_STATE, params_of, run_all_experiments
 from app.services.preprocessing import PROJECT_ROOT, clean_transactions, load_raw_data
 from app.services.segmentation import (
     build_profiles, compute_pca, name_segments, select_best_run,
@@ -19,16 +20,16 @@ from app.services.segmentation import (
 DATASET_NAME = "UCI Online Retail"
 SELECTION_RULES = {"min_k": 4, "max_k": 6, "min_cluster_pct": 5.0}
 
-PARAM_KEYS = {
-    "kmeans": ["n_clusters", "n_init", "random_state"],
-    "agglomerative": ["n_clusters", "linkage"],
-    "gmm": ["n_components", "covariance_type", "n_init", "random_state"],
-}
+# PARAM_KEYS = {
+#     "kmeans": ["n_clusters", "n_init", "random_state"],
+#     "agglomerative": ["n_clusters", "linkage"],
+#     "gmm": ["n_components", "covariance_type", "n_init", "random_state"],
+# }
 
 
-def params_of(result: dict) -> dict:
-    p = result["model"].get_params()
-    return {k: p[k] for k in PARAM_KEYS[result["algorithm"]]}
+# def params_of(result: dict) -> dict:
+#     p = result["model"].get_params()
+#     return {k: p[k] for k in PARAM_KEYS[result["algorithm"]]}
 
 
 def main():

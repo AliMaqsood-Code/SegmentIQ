@@ -8,25 +8,40 @@ RANDOM_STATE = 42
 DEFAULT_K_RANGE = range(2, 9)  # K = 2 .. 8
 ALGORITHMS = ["kmeans", "agglomerative", "gmm"]
 
+DEFAULT_PARAMS = {
+    "kmeans": {"n_init": 10},
+    "agglomerative": {"linkage": "ward"},
+    "gmm": {"covariance_type": "full", "n_init": 5},
+}
 
-def fit_kmeans(X, k: int):
-    model = KMeans(n_clusters=k, n_init=10, random_state=RANDOM_STATE)
+# Parameters recorded for each run (used for traceability and duplicate checks)
+PARAM_KEYS = {
+    "kmeans": ["n_clusters", "n_init", "random_state"],
+    "agglomerative": ["n_clusters", "linkage"],
+    "gmm": ["n_components", "covariance_type", "n_init", "random_state"],
+}
+
+
+def fit_kmeans(X, k: int, params=None):
+    p = {**DEFAULT_PARAMS["kmeans"], **(params or {})}
+    model = KMeans(n_clusters=k, n_init=p["n_init"], random_state=RANDOM_STATE)
     labels = model.fit_predict(X)
     return model, labels, {"inertia": round(float(model.inertia_), 2)}
 
 
-def fit_agglomerative(X, k: int):
-    # Ward linkage minimises within-cluster variance, like K-Means
-    model = AgglomerativeClustering(n_clusters=k, linkage="ward")
+def fit_agglomerative(X, k: int, params=None):
+    p = {**DEFAULT_PARAMS["agglomerative"], **(params or {})}
+    model = AgglomerativeClustering(n_clusters=k, linkage=p["linkage"])
     labels = model.fit_predict(X)
     return model, labels, {}
 
 
-def fit_gmm(X, k: int):
+def fit_gmm(X, k: int, params=None):
+    p = {**DEFAULT_PARAMS["gmm"], **(params or {})}
     model = GaussianMixture(
         n_components=k,
-        covariance_type="full",
-        n_init=5,
+        covariance_type=p["covariance_type"],
+        n_init=p["n_init"],
         random_state=RANDOM_STATE,
     )
     labels = model.fit(X).predict(X)
@@ -44,10 +59,10 @@ FIT_FUNCTIONS = {
 }
 
 
-def run_single_experiment(X, algorithm: str, k: int) -> dict:
+def run_single_experiment(X, algorithm: str, k: int, params=None) -> dict:
     """Fit one model and evaluate it on the same scaled data."""
     X = np.asarray(X)
-    model, labels, extra = FIT_FUNCTIONS[algorithm](X, k)
+    model, labels, extra = FIT_FUNCTIONS[algorithm](X, k, params)
     return {
         "algorithm": algorithm,
         "k": k,
@@ -65,3 +80,9 @@ def run_all_experiments(X, k_range=DEFAULT_K_RANGE, algorithms=ALGORITHMS) -> li
         for k in k_range:
             results.append(run_single_experiment(X, algorithm, k))
     return results
+
+
+def params_of(result: dict) -> dict:
+    """The recorded parameters of a fitted run."""
+    p = result["model"].get_params()
+    return {key: p[key] for key in PARAM_KEYS[result["algorithm"]]}
