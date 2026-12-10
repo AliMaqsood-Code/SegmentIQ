@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SegmentIQ · Customer Intelligence</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563EB'/%3E%3Ccircle cx='11' cy='12' r='3' fill='white'/%3E%3Ccircle cx='21' cy='11' r='3' fill='white'/%3E%3Ccircle cx='16' cy='21' r='3' fill='white'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/static/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark"><i class="bi bi-pie-chart-fill"></i></div>
+        <span class="brand-text">SegmentIQ</span>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <div class="sidebar-label">Analytics</div>
+        <a href="#/overview" class="nav-item" data-page="overview" title="Overview">
+          <i class="bi bi-grid-1x2"></i><span>Overview</span>
+        </a>
+        <a href="#/segments" class="nav-item" data-page="segments" title="Customer Segments">
+          <i class="bi bi-diagram-3"></i><span>Customer Segments</span>
+        </a>
+        <a href="#/explorer" class="nav-item" data-page="explorer" title="Customer Explorer">
+          <i class="bi bi-people"></i><span>Customer Explorer</span>
+        </a>
+        <div class="sidebar-label">Machine learning</div>
+        <a href="#/lab" class="nav-item" data-page="lab" title="Model Laboratory">
+          <i class="bi bi-cpu"></i><span>Model Laboratory</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        Customer segmentation on the UCI Online Retail dataset
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main -->
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="sidebarToggle" type="button" aria-label="Toggle sidebar">
+          <i class="bi bi-list"></i>
+        </button>
+        <div class="topbar-crumbs">
+          <span class="crumb">SegmentIQ</span>
+          <i class="bi bi-chevron-right crumb-sep"></i>
+          <span class="crumb-current" id="topTitle">Overview</span>
+        </div>
+
+        <div class="topbar-right">
+          <button class="run-chip" id="runChip" type="button" title="Open Model Laboratory">
+            <span class="dot pulse-none"></span><span class="chip-text">Loading model…</span>
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" id="infoBtn" type="button">
+            <i class="bi bi-info-circle"></i>
+            <span class="d-none d-md-inline ms-1">Pipeline info</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content" id="content">
+        <section class="page" id="page-overview" hidden></section>
+        <section class="page" id="page-segments" hidden></section>
+        <section class="page" id="page-explorer" hidden></section>
+        <section class="page" id="page-lab" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
+
+  <!-- Confirm dialog -->
+  <div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title"></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-secondary"></div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-primary" data-confirm>Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline info -->
+  <div class="modal fade" id="infoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Pipeline information</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

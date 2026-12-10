@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SegmentIQ: extracted dataset (the zip in data/ is tracked instead)
+data/*.xlsx
+data/*.csv
+
+# SegmentIQ: generated artefacts (rebuilt by run_pipeline.py)
+data/*.db
+models/*.joblib
