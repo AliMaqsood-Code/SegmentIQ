@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
-
+from scipy.optimize import linear_sum_assignment
 
 # ---------------------------------------------------------------- selection
 def select_best_run(table: pd.DataFrame, min_k=4, max_k=6, min_cluster_pct=5.0):
@@ -86,59 +86,100 @@ def build_profiles(rfm: pd.DataFrame, labels) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ naming
-# (name, rule on average R/F/M scores, meaning). Order matters.
-SEGMENT_RULES = [
-    ("Champions",
-     lambda r, f, m: r >= 3.5 and f >= 3.5 and m >= 3.5,
-     "Recent, frequent buyers with high spending."),
-    ("Loyal Customers",
-     lambda r, f, m: r >= 2.5 and f >= 3 and m >= 3,
-     "Frequent buyers with consistently good spending."),
-    ("Potential Loyalists",
-     lambda r, f, m: r >= 3 and (f >= 2 or m >= 2),
-     "Fairly recent customers showing promising activity."),
-    ("At Risk",
-     lambda r, f, m: r <= 2.5 and (f >= 2.5 or m >= 2.5),
-     "Previously valuable customers who have not purchased recently."),
-    ("Hibernating",
-     lambda r, f, m: r <= 2.5,
-     "Customers with old, relatively infrequent purchases."),
+# Typical average (R, F, M) quintile scores of the standard RFM segments.
+# Each cluster is matched to its closest archetype, and no two clusters in a
+# run share one, so every name describes the cluster it labels.
+ARCHETYPES = [
+    ("Champions", (4.7, 4.7, 4.7),
+     "Bought recently, buy often and spend the most."),
+    ("Loyal Customers", (3.2, 4.2, 4.2),
+     "Buy often and spend well, with a purchase in the fairly recent past."),
+    ("Potential Loyalists", (4.2, 2.6, 2.6),
+     "Recent customers with moderate activity who could become loyal."),
+    ("New Customers", (4.7, 1.4, 1.7),
+     "Very recent buyers with only one or two orders so far."),
+    ("Promising", (3.6, 1.8, 2.0),
+     "Fairly recent, low-frequency buyers with modest spend."),
+    ("Need Attention", (3.0, 3.0, 3.0),
+     "Middling on every measure; engagement may start to slip."),
+    ("About To Sleep", (2.4, 2.0, 2.1),
+     "Below-average recency and activity, drifting away."),
+    ("At Risk", (1.8, 3.6, 3.6),
+     "Used to buy often and spend well but have not purchased for a while."),
+    ("Can't Lose Them", (1.3, 4.7, 4.7),
+     "Among the biggest historical spenders, but gone quiet. Worth winning back."),
+    ("Hibernating", (1.8, 1.8, 2.0),
+     "Old, infrequent, low-spend purchases."),
+    ("Lost", (1.2, 1.2, 1.3),
+     "Longest inactive, with the lowest activity and spend."),
 ]
+
+# Largest distance (in score points) at which a standard name is still used.
+FIT_LIMIT = 1.3
+
+
+def _descriptive_name(r: float, f: float, m: float):
+    """Name built from the cluster's own numbers, for groups that do not
+    closely match a standard RFM segment."""
+    recency = "Recent" if r >= 3.7 else "Mid-recency" if r >= 2.3 else "Lapsed"
+    value = (f + m) / 2
+    level = "high-value" if value >= 3.7 else "mid-value" if value >= 2.3 else "low-value"
+    return (
+        f"{recency} {level} buyers",
+        "A distinct group that does not closely match a standard RFM segment; "
+        "the averages below describe it.",
+    )
+
+
+def _make_unique(names: list, scores: np.ndarray) -> list:
+    """If two clusters still share a name, add the trait that separates them."""
+    names = list(names)
+    traits = [("more recent", "less recent"),
+              ("more frequent", "less frequent"),
+              ("higher spend", "lower spend")]
+    for name in set(names):
+        idx = [i for i, n in enumerate(names) if n == name]
+        if len(idx) < 2:
+            continue
+        spread = scores[idx].max(axis=0) - scores[idx].min(axis=0)
+        dim = int(np.argmax(spread))
+        ordered = sorted(idx, key=lambda i: -scores[i][dim])
+        for rank, i in enumerate(ordered):
+            if len(ordered) == 2:
+                names[i] = f"{name} ({traits[dim][rank]})"
+            else:
+                names[i] = f"{name} (tier {rank + 1})"
+    return names
 
 
 def name_segments(profiles: pd.DataFrame) -> pd.DataFrame:
     """Assign business labels from the ACTUAL cluster profiles. The labels
-    are interpretations, not ground truth, and each is used at most once."""
-    profiles = profiles.copy()
-    profiles["_value"] = (
-        profiles["avg_R_score"] + profiles["avg_F_score"] + profiles["avg_M_score"]
-    )
-    used = set()
-    names, notes = {}, {}
+    are interpretations of each cluster, not ground truth."""
+    profiles = profiles.copy().reset_index(drop=True)
+    scores = profiles[["avg_R_score", "avg_F_score", "avg_M_score"]].to_numpy(dtype=float)
+    targets = np.array([a[1] for a in ARCHETYPES], dtype=float)
 
-    for _, row in profiles.sort_values("_value", ascending=False).iterrows():
-        r, f, m = row["avg_R_score"], row["avg_F_score"], row["avg_M_score"]
-        chosen = None
-        for name, rule, meaning in SEGMENT_RULES:
-            if name not in used and rule(r, f, m):
-                chosen = (name, meaning)
-                break
-        if chosen is None:
-            chosen = (
-                f"Other Customers (Cluster {int(row['cluster_id'])})",
-                "Does not clearly match a standard RFM segment.",
-            )
-        used.add(chosen[0])
-        names[row["cluster_id"]] = chosen[0]
-        notes[row["cluster_id"]] = chosen[1]
+    # distance from every cluster to every archetype, then the best one-to-one match
+    cost = np.linalg.norm(scores[:, None, :] - targets[None, :, :], axis=2)
+    names = [None] * len(profiles)
+    meanings = [None] * len(profiles)
+    for r, c in zip(*linear_sum_assignment(cost)):
+        if cost[r, c] <= FIT_LIMIT:
+            names[r], meanings[r] = ARCHETYPES[c][0], ARCHETYPES[c][2]
 
-    profiles["segment_name"] = profiles["cluster_id"].map(names)
+    for i in range(len(profiles)):
+        if names[i] is None:
+            names[i], meanings[i] = _descriptive_name(*scores[i])
+
+    names = _make_unique(names, scores)
+
+    profiles["segment_name"] = names
     profiles["description"] = [
-        f"{notes[row.cluster_id]} {int(row.customer_count):,} customers "
+        f"{meanings[i]} {int(row.customer_count):,} customers "
         f"({row.customer_pct}% of the base), averaging {row.average_recency:.0f} days "
         f"since last purchase, {row.average_frequency:.1f} orders and "
         f"£{row.average_monetary:,.0f} total spend. "
         f"Contributes {row.revenue_pct}% of revenue."
-        for row in profiles.itertuples()
+        for i, row in enumerate(profiles.itertuples())
     ]
-    return profiles.drop(columns="_value")
+    return profiles
