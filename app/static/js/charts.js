@@ -5,8 +5,14 @@ const SEGMENT_COLORS = {
   'Champions': '#2563EB',
   'Loyal Customers': '#0EA5E9',
   'Potential Loyalists': '#8B5CF6',
-  'At Risk': '#D97706',
+  'New Customers': '#14B8A6',
+  'Promising': '#65A30D',
+  'Need Attention': '#F59E0B',
+  'About To Sleep': '#A8A29E',
+  'At Risk': '#EA580C',
+  "Can't Lose Them": '#DC2626',
   'Hibernating': '#94A3B8',
+  'Lost': '#475569',
 };
 const FALLBACK_COLORS = ['#14B8A6', '#EC4899', '#84CC16', '#F43F5E', '#64748B', '#A855F7'];
 
